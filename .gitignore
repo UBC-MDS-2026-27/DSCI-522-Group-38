@@ -1,9 +1,10 @@
-# RStudio
+# IDE and editor files
 .Rproj.user/
 .Rhistory
 .RData
 .Ruserdata
 *.Rproj
+.vscode/
 
 # Python virtual environment
 .venv/
