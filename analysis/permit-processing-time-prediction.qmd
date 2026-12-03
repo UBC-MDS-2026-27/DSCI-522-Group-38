@@ -33,7 +33,7 @@ To avoid explicit future information, we exclude **issue year** and issue date f
 
 ### Data source and snapshot
 
-The analysis uses the City of Vancouver's open data \[1\]. The script below downloads the CSV from the public portal **only if the local snapshot is missing**, saving it to `data/raw/`. This preserves reproducibility when the group's checked-in snapshot is present. The online dataset is updated periodically: downloading it afresh may change sample sizes and all reported metrics. Run the analysis from the repository root using the README instructions.
+The analysis uses the City of Vancouver's open data \[1\]. We download the dataset using the `script scripts/download_data.py`, which retrieves the CSV file from the public portal and saves it to `data/raw/`. The script checks whether a local copy already exists and downloads the dataset only if the **local snapshot is missing**. This helps preserve a consistent data snapshot and makes the analysis reproducible. Since the City of Vancouver periodically updates the online dataset, downloading a new copy may change the number of observations and the results of the analysis. The analysis therefore uses the group's checked-in snapshot when available. To run the download script, use the instructions in the README from the repository root.
 
 ```{python}
 #| label: load-data
