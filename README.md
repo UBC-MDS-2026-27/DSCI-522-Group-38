@@ -54,6 +54,39 @@ This downloads the image for your computer's architecture. The Compose file spec
 
 From the repository root, run the following command to execute the Quarto report inside the container:
 
+#### 3.1 Download the raw data
+
+Run the following command from the repository root. The download script
+uses the existing `data/raw/raw_data.csv` snapshot if it is already
+present. Otherwise, it downloads the dataset from the City of Vancouver.
+
+```bash
+docker compose run --rm analysis-env \
+  uv run --locked python scripts/download_data.py \
+  --url 'https://opendata.vancouver.ca/api/explore/v2.1/catalog/datasets/issued-building-permits/exports/csv?lang=en&timezone=America%2FVancouver' \
+  --write-to data/raw
+```
+
+#### 3.2 Clean, validate, and split the data
+
+Use the `data/raw/raw_data.csv` file from the preceding step. The script
+validates the data and creates an 80/20 train/test split with seed 42.
+
+```bash
+docker compose run --rm analysis-env \
+  uv run --locked python scripts/validate_split_data.py \
+  --input-file data/raw/raw_data.csv \
+  --output-dir data/processed \
+  --test-size 0.20 \
+  --seed 42
+```
+
+This command writes two files.
+
+- `data/processed/permits_train.csv` is the input for exploratory analysis
+  and model fitting.
+- `data/processed/permits_test.csv` is the input for final model evaluation.
+
 ```bash
 docker compose run --rm analysis-env uv run --locked quarto render analysis/permit-processing-time-prediction.qmd --to html
 ```
