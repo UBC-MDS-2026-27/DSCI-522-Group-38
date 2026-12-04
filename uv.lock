@@ -701,6 +701,7 @@ dependencies = [
     { name = "pandas" },
     { name = "pandera", extra = ["pandas"] },
     { name = "pyyaml" },
+    { name = "requests" },
     { name = "scikit-learn" },
 ]
 
@@ -715,6 +716,7 @@ requires-dist = [
     { name = "pandas", specifier = "==2.3.3" },
     { name = "pandera", extras = ["pandas"], specifier = "==0.36.0" },
     { name = "pyyaml", specifier = "==6.0.4" },
+    { name = "requests", specifier = "==2.34.2" },
     { name = "scikit-learn", specifier = "==1.9.1" },
 ]
 

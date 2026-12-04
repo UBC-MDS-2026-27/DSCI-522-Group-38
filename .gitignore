@@ -21,3 +21,5 @@ Thumbs.db
 .quarto/
 *_cache/
 *_files/
+
+.vscode/
