@@ -38,48 +38,16 @@ The analysis uses the City of Vancouver's open data \[1\]. We download the datas
 ```{python}
 #| label: setup
 from pathlib import Path
-import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-from IPython.display import display
-from sklearn.model_selection import cross_validate
-from sklearn.compose import ColumnTransformer
-from sklearn.preprocessing import OneHotEncoder, StandardScaler, FunctionTransformer
-from sklearn.impute import SimpleImputer
-from sklearn.pipeline import Pipeline
-from sklearn.dummy import DummyRegressor
-from sklearn.linear_model import LinearRegression
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 # Locate the project root when rendering from the analysis folder.
 ROOT = Path.cwd().resolve()
 if ROOT.name == "analysis":
     ROOT = ROOT.parent
 ```
-
 ### Data preparation and train/test separation
 
 The `scripts/validate_split_data.py` script validates and prepares the raw snapshot, retains the response and five predictors, and saves an 80/20 train/test split using seed 42. The resulting files, `data/processed/permits_train.csv` and `data/processed/permits_test.csv`, supply the EDA and modelling scripts. Identifier fields and post-issuance variables are excluded from the model inputs. Exploratory analysis and five-fold cross-validation use training data only, with imputation and encoding fitted within each training fold to prevent information leakage \[2\].
-
-```{python}
-#| label: load-partitions
-features = [
-    "ProjectValue",
-    "TypeOfWork",
-    "PermitCategory",
-    "PropertyUse",
-    "GeoLocalArea",
-]
-target = "PermitElapsedDays"
-
-train = pd.read_csv(ROOT / "data" / "processed" / "permits_train.csv")
-test = pd.read_csv(ROOT / "data" / "processed" / "permits_test.csv")
-
-X_train, y_train = train[features], train[target]
-X_test, y_test = test[features], test[target]
-
-print(f"Training observations: {len(train):,}; test observations: {len(test):,}")
-```
 
 ### Exploratory data analysis (training data only)
 
@@ -115,114 +83,40 @@ The baseline is a dummy regressor that always predicts the training-fold mean. W
 
 We use **mean absolute error (MAE)** for average absolute error in days, **root mean squared error (RMSE)** to emphasize very large errors, and **R²** to compare explained variation with a constant baseline \[4\]. Lower MAE and RMSE are better; higher R² is better.
 
-```{python}
-#| label: model-cv
-numeric_pipeline = Pipeline([
-    ('imputer', SimpleImputer(strategy='median')),
-    ('log', FunctionTransformer(np.log1p, feature_names_out='one-to-one')),
-    ('scale', StandardScaler())
-])
-categorical_pipeline = Pipeline([
-    ('imputer', SimpleImputer(strategy='constant', fill_value='Unknown')),
-    ('onehot', OneHotEncoder(handle_unknown='infrequent_if_exist', max_categories=15))
-])
-preprocessor = ColumnTransformer([
-    ('numeric', numeric_pipeline, ['ProjectValue']),
-    ('categorical', categorical_pipeline, ['TypeOfWork','PermitCategory','PropertyUse','GeoLocalArea'])
-])
-models = {
-    'Baseline': DummyRegressor(strategy='mean'),
-    'Linear regression': Pipeline([('preprocessor', preprocessor), ('model', LinearRegression())])
-}
-scoring = {'MAE':'neg_mean_absolute_error','RMSE':'neg_root_mean_squared_error','R2':'r2'}
-cv_rows = []
-for name, model in models.items():
-    scores = cross_validate(model, X_train, y_train, cv=5, scoring=scoring)
-    cv_rows.append({'Model':name,
-                    'CV MAE (days)':-scores['test_MAE'].mean(),
-                    'CV RMSE (days)':-scores['test_RMSE'].mean(),
-                    'CV R²': scores['test_R2'].mean()})
-cv_results = pd.DataFrame(cv_rows)
-```
-
 ## Results
 
 ```{python}
 #| label: tbl-cv
 #| tbl-cap: "Five-fold cross-validation results calculated using training data only."
-display(cv_results.round(3).set_index('Model'))
+cv_results = pd.read_csv(ROOT / "results" / "tables" / "cv_results.csv")
+cv_results.set_index("Model").round(3)
 ```
-
 After selecting the pre-specified linear regression for comparison with the baseline, we fit each model on the full training partition and assess it **once** on the held-out test observations. These test outcomes are descriptive final evaluation, not inputs for further model tuning.
 
 ```{python}
 #| label: tbl-test
 #| tbl-cap: "Final performance on the held-out test set. MAE and RMSE are in days."
-test_rows = []
-predictions = {}
-for name, model in models.items():
-    model.fit(X_train, y_train)
-    yhat = model.predict(X_test)
-    predictions[name] = yhat
-    test_rows.append({'Model':name,
-                      'Test MAE (days)':mean_absolute_error(y_test,yhat),
-                      'Test RMSE (days)':np.sqrt(mean_squared_error(y_test,yhat)),
-                      'Test R²':r2_score(y_test,yhat)})
-test_results = pd.DataFrame(test_rows)
-display(test_results.round(3).set_index('Model'))
+test_results = pd.read_csv(
+    ROOT / "results" / "tables" / "test_results.csv"
+)
+test_results.set_index("Model").round(3)
 ```
 
 Table 3 shows that the linear regression model achieved a test-set MAE of 70.76 days, RMSE of 120.75 days, and R² of 0.324. Compared with the dummy baseline, MAE decreased by approximately 31.0% and RMSE by 17.8%. These improvements suggest that recorded permit characteristics contain useful predictive information, although substantial uncertainty remains when predicting individual processing times.
 
 The following residual diagnostics make the limitations of point prediction visible. A residual is *actual days minus predicted days*: positive values indicate underprediction, and negative values indicate overprediction.
 
-```{python}
-#| label: fig-residuals
-#| fig-cap: "Residuals versus fitted processing times for the held-out test set; the dashed line marks zero error."
-#| fig-width: 9
-#| fig-height: 5
-pred = predictions['Linear regression']
-residuals = np.asarray(y_test) - pred
-fig, ax = plt.subplots()
-ax.scatter(pred, residuals, s=12, alpha=.2, color='steelblue')
-ax.axhline(0, ls='--', color='darkred', lw=2)
-ax.set(xlabel='Predicted processing time (days)', ylabel='Residual: actual − predicted (days)',
-       title='Residuals versus predicted processing time')
-plt.tight_layout()
-plt.show()
-```
+![Residuals versus predicted processing times for the held-out test set. The dashed line marks zero error.](../results/figures/residuals.png){#fig-residuals}
 
-```{python}
-#| label: fig-actual-pred
-#| fig-cap: "Actual versus predicted elapsed days for held-out test records, with the dashed diagonal indicating perfect prediction."
-#| fig-width: 9
-#| fig-height: 6
-fig, ax = plt.subplots()
-ax.scatter(y_test, pred, s=12, alpha=.2, color='steelblue')
-limits = [min(np.min(y_test), np.min(pred)), max(np.max(y_test), np.max(pred))]
-ax.plot(limits, limits, ls='--', color='darkred', lw=2, label='Perfect prediction')
-ax.set(xlabel='Actual processing time (days)', ylabel='Predicted processing time (days)',
-       title='Actual versus predicted processing time')
-ax.legend()
-plt.tight_layout()
-plt.show()
-```
+![Actual versus predicted elapsed days for held-out test records. The dashed diagonal indicates perfect prediction.](../results/figures/actual_vs_predicted.png){#fig-actual-pred}
 
 ```{python}
 #| label: tbl-diagnostics
 #| tbl-cap: "Summary of held-out test prediction diagnostics."
-summary = pd.Series({
-    'Test observations': len(y_test),
-    'Underpredicted observations': int((residuals>0).sum()),
-    'Overpredicted observations': int((residuals<0).sum()),
-    'Median absolute error (days)': float(np.median(np.abs(residuals))),
-    'Median residual (days)': float(np.median(residuals)),
-    'Mean residual (days)': float(np.mean(residuals)),
-    'Negative predictions': int((pred < 0).sum()),
-    'Minimum predicted time (days)': float(np.min(pred)),
-    'Maximum predicted time (days)': float(np.max(pred)),
-})
-display(summary.to_frame('Value').round(2))
+diagnostics = pd.read_csv(
+    ROOT / "results" / "tables" / "prediction_diagnostics.csv"
+)
+diagnostics.set_index("Statistic").round(2)
 ```
 
 The prediction diagnostics in Table 4 show that the linear regression model overpredicted processing times for 6,887 observations (65.3%) and underpredicted them for 3,658 observations (34.7%). The median absolute error was 41.97 days, compared with a mean absolute error of 70.76 days, indicating that larger prediction errors increased the average absolute error. The median residual was −19.60 days, whereas the mean residual was approximately −0.84 days, suggesting an asymmetric error distribution. Additionally, the model generated four negative processing-time predictions, highlighting a limitation of unconstrained linear regression.
