@@ -36,14 +36,13 @@ To avoid explicit future information, we exclude **issue year** and issue date f
 The analysis uses the City of Vancouver's open data \[1\]. We download the dataset using the `script scripts/download_data.py`, which retrieves the CSV file from the public portal and saves it to `data/raw/`. The script checks whether a local copy already exists and downloads the dataset only if the **local snapshot is missing**. This helps preserve a consistent data snapshot and makes the analysis reproducible. Since the City of Vancouver periodically updates the online dataset, downloading a new copy may change the number of observations and the results of the analysis. The analysis therefore uses the group's checked-in snapshot when available. To run the download script, use the instructions in the README from the repository root.
 
 ```{python}
-#| label: load-data
+#| label: setup
 from pathlib import Path
-from urllib.request import urlretrieve
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from IPython.display import display
-from sklearn.model_selection import train_test_split, cross_validate
+from sklearn.model_selection import cross_validate
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler, FunctionTransformer
 from sklearn.impute import SimpleImputer
@@ -52,173 +51,62 @@ from sklearn.dummy import DummyRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
-# Quarto's working directory is normally the directory of this .qmd.
+# Locate the project root when rendering from the analysis folder.
 ROOT = Path.cwd().resolve()
-if ROOT.name == 'analysis':
+if ROOT.name == "analysis":
     ROOT = ROOT.parent
-raw_path = ROOT / 'data' / 'raw' / 'raw_data.csv'
-processed_path = ROOT / 'data' / 'processed' / 'model_input.csv'
-raw_path.parent.mkdir(parents=True, exist_ok=True)
-processed_path.parent.mkdir(parents=True, exist_ok=True)
-
-if not raw_path.exists():
-    DATA_URL = (
-        "https://opendata.vancouver.ca/api/explore/v2.1/catalog/"
-        "datasets/issued-building-permits/exports/csv"
-        "?lang=en&timezone=America%2FVancouver"
-    )
-
-    print("Downloading Vancouver building permit data...")
-    urlretrieve(DATA_URL, raw_path)
-
-raw = pd.read_csv(raw_path, sep=";")
-
-# Standardize column names from the Vancouver Open Data API.
-column_mapping = {
-    "projectvalue": "ProjectValue",
-    "typeofwork": "TypeOfWork",
-    "permitcategory": "PermitCategory",
-    "propertyuse": "PropertyUse",
-    "geolocalarea": "GeoLocalArea",
-    "permitelapseddays": "PermitElapsedDays",
-}
-
-raw = raw.rename(columns=column_mapping)
-
-print(
-    f"Raw dataset: {len(raw):,} records, "
-    f"{raw.shape[1]} columns"
-)
 ```
 
 ### Data preparation and train/test separation
 
-We select the response and five predictors, leaving identifier fields and post-issuance variables out of the model. We retain rows with a nonmissing, nonnegative response and nonnegative project value. Since the supplied snapshot has no invalid values in these columns, this does not discard its records. The selected, *unencoded* data is saved to `data/processed/`. Crucially, no category-frequency estimates, imputation statistics, scaling parameters, or exploratory plots are computed before the split. The 80/20 split uses a fixed random seed, followed by five-fold cross-validation **only on training data** \[2\].
+The `scripts/validate_split_data.py` script validates and prepares the raw snapshot, retains the response and five predictors, and saves an 80/20 train/test split using seed 42. The resulting files, `data/processed/permits_train.csv` and `data/processed/permits_test.csv`, supply the EDA and modelling scripts. Identifier fields and post-issuance variables are excluded from the model inputs. Exploratory analysis and five-fold cross-validation use training data only, with imputation and encoding fitted within each training fold to prevent information leakage \[2\].
 
 ```{python}
-#| label: prepare-split
-features = ['ProjectValue', 'TypeOfWork', 'PermitCategory', 'PropertyUse', 'GeoLocalArea']
-target = 'PermitElapsedDays'
-selected = raw[features + [target]].copy()
-selected = selected.loc[selected[target].notna() & selected['ProjectValue'].notna()]
-selected = selected.loc[(selected[target] >= 0) & (selected['ProjectValue'] >= 0)]
-selected.to_csv(processed_path, index=False)
+#| label: load-partitions
+features = [
+    "ProjectValue",
+    "TypeOfWork",
+    "PermitCategory",
+    "PropertyUse",
+    "GeoLocalArea",
+]
+target = "PermitElapsedDays"
 
-X, y = selected[features], selected[target]
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
-train_eda = X_train.copy()
-train_eda[target] = y_train
-print(f'Training observations: {len(X_train):,}; test observations: {len(X_test):,}')
+train = pd.read_csv(ROOT / "data" / "processed" / "permits_train.csv")
+test = pd.read_csv(ROOT / "data" / "processed" / "permits_test.csv")
+
+X_train, y_train = train[features], train[target]
+X_test, y_test = test[features], test[target]
+
+print(f"Training observations: {len(train):,}; test observations: {len(test):,}")
 ```
 
 ### Exploratory data analysis (training data only)
 
 We examine the distribution of elapsed time, differences among work types, and the relationship between project value and elapsed time. The scatterplot displays a fixed random sample to reduce overplotting. EDA is deliberately confined to the training partition.
 
+<!-- EDA tables and figures are generated by scripts/exploratory_analysis.py and loaded here from results/. -->
+
 ```{python}
 #| label: tbl-duration-summary
 #| tbl-cap: "Summary of permit processing times in the training data (days)."
-desc = train_eda[target].describe(percentiles=[.5, .9, .95]).loc[['count','mean','50%','90%','95%','max']]
-display(desc.rename({'50%':'median','90%':'90th percentile','95%':'95th percentile'}).to_frame('Value').round(2))
-```
-
-```{python}
-
-#| label: fig-duration-hist
-#| fig-cap: "Distribution of building permit processing times in the training dataset. The left panel shows the full distribution, while the right panel shows durations between 0 and 500 days. Dashed lines indicate the mean and median."
-#| fig-width: 13
-#| fig-height: 5
-
-fig, axes = plt.subplots(1, 2, figsize=(13, 5))
-
-processing_days = train_eda[target]
-
-axes[0].hist(
-    processing_days,
-    bins=60,
-    color="steelblue",
-    edgecolor="white"
-)
-
-axes[0].set(
-    title="Full Distribution",
-    xlabel="Processing Time (Days)",
-    ylabel="Number of Permits"
-)
-
-axes[1].hist(
-    processing_days,
-    bins=60,
-    range=(0, 500),
-    color="steelblue",
-    edgecolor="white"
-)
-
-axes[1].set(
-    title="Processing Times: 0–500 Days",
-    xlabel="Processing Time (Days)",
-    ylabel="Number of Permits"
-)
-
-for ax in axes:
-    ax.axvline(
-        processing_days.median(),
-        color="darkorange",
-        linestyle="--",
-        linewidth=2,
-        label="Median"
-    )
-    ax.axvline(
-        processing_days.mean(),
-        color="darkred",
-        linestyle="--",
-        linewidth=2,
-        label="Mean"
-    )
-    ax.legend()
-
-fig.suptitle(
-    "Distribution of Building Permit Processing Times"
-)
-
-plt.tight_layout()
-plt.show()
+pd.read_csv(ROOT / "results" / "tables" / "duration_summary.csv")
 
 ```
+
+![Distribution of building permit processing times in the training data.](../results/figures/duration_histogram.png){#fig-duration-hist}
 
 The mean and median reveal whether unusually long issuance times pull the distribution to the right. These cases are kept in the model rather than being removed solely for being unusual.
 
-```{python}
-#| label: fig-worktype-box
-#| fig-cap: "Permit processing times by type of work for training observations. Individual outlier markers are hidden for clarity, not discarded."
-#| fig-width: 11
-#| fig-height: 6
-order = train_eda.groupby('TypeOfWork')[target].median().sort_values().index
-values = [train_eda.loc[train_eda['TypeOfWork'].eq(cat), target] for cat in order]
-fig, ax = plt.subplots()
-ax.boxplot(values, vert=False, tick_labels=order, showfliers=False, patch_artist=True,
-           boxprops={'facecolor':'lightblue'})
-ax.set(xlabel='Permit processing time (days)', ylabel='Type of work', title='Processing time by type of work')
-plt.tight_layout()
-plt.show()
-```
+![Permit processing times by type of work for training observations. Outlier markers are hidden for clarity.](../results/figures/worktype_boxplot.png){#fig-worktype-box}
 
 Differences among groups suggest that type of work may help explain variability; they should not be interpreted causally.
 
+![Project value versus elapsed processing time for up to 5,000 training permits. Project value is shown as log(1 + project value).](../results/figures/project_value_scatter.png){#fig-value-scatter}
+
 ```{python}
-#| label: fig-value-scatter
-#| fig-cap: "Project value versus elapsed processing time for a random sample of up to 5,000 training permits. Horizontal coordinate uses log(1 + project value)."
-#| fig-width: 9
-#| fig-height: 5
-sample = train_eda.sample(n=min(5000,len(train_eda)), random_state=42)
-fig, ax = plt.subplots()
-ax.scatter(np.log1p(sample['ProjectValue']), sample[target], alpha=.20, s=12, color='steelblue')
-ax.set(xlabel='log(1 + project value)', ylabel='Permit processing time (days)',
-       title='Project value and processing time')
-plt.tight_layout()
-plt.show()
-print('Spearman rank correlation (training):',
-      round(train_eda[['ProjectValue',target]].corr(method='spearman').iloc[0,1], 3))
+#| label: project-value-correlation
+pd.read_csv(ROOT / "results" / "tables" / "project_value_correlation.csv")
 ```
 
 ### Models and evaluation criteria
