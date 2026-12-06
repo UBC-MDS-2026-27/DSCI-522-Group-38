@@ -46,7 +46,7 @@ Keep `embed-resources: true` enabled in the report’s YAML header so the HTML i
 
 Open `docs/index.html` locally and check the text, tables, figures and links. Commit the updated report HTML and publishing files, then open a pull request for teammate review.
 
-GitHub Pages must be configured to deploy from the `main` branch and `/docs` folder. After merging and deployment, check the [published report](https://ubc-mds-2026-27.github.io/DSCI-522-Group-38/) again.
+GitHub Pages must be configured to deploy from the `main` branch and `/docs` folder. After merging and deployment, check the [published report](https://ubc-mds-2026-27.github.io/DSCI-522-Group-38-Predicting-Vancouver-Building-Permit-Times/) again.
 
 Before creating release `1.0.0`, confirm that the published report matches the version included in the release.
 

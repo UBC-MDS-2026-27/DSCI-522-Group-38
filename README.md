@@ -13,7 +13,7 @@ On the dataset snapshot included in this repository, the linear regression model
 
 ## Report
 
-The published report is available on [our GitHub Pages site](https://ubc-mds-2026-27.github.io/DSCI-522-Group-38/). The source is [`analysis/permit-processing-time-prediction.qmd`](analysis/permit-processing-time-prediction.qmd), and the rendered report is also retained at [`analysis/permit-processing-time-prediction.html`](analysis/permit-processing-time-prediction.html). A self-contained copy is published as [`docs/index.html`](docs/index.html).
+The published report is available on [our GitHub Pages site](https://ubc-mds-2026-27.github.io/DSCI-522-Group-38-Predicting-Vancouver-Building-Permit-Times/). The source is [`analysis/permit-processing-time-prediction.qmd`](analysis/permit-processing-time-prediction.qmd), and the rendered report is also retained at [`analysis/permit-processing-time-prediction.html`](analysis/permit-processing-time-prediction.html). A self-contained copy is published as [`docs/index.html`](docs/index.html).
 
 ## Usage
 
@@ -24,8 +24,8 @@ We run this project inside a Docker container so that everyone uses the same ins
 Install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or an equivalent Docker installation) and install Git. Then clone the repository and move to its root directory:
 
 ```bash
-git clone https://github.com/UBC-MDS-2026-27/DSCI-522-Group-38.git
-cd DSCI-522-Group-38
+git clone https://github.com/UBC-MDS-2026-27/DSCI-522-Group-38-Predicting-Vancouver-Building-Permit-Times.git
+cd DSCI-522-Group-38-Predicting-Vancouver-Building-Permit-Times
 ```
 
 All subsequent commands should be run from the repository root in a terminal with Docker available. The commands are intended for macOS, Linux, or Git Bash on Windows.

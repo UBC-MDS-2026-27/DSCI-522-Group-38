@@ -27,7 +27,7 @@ on:
 env:
   # Your image: your Docker Hub username / this GitHub repository's name.
   # Nothing to change here.
-  IMAGE_NAME: ${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}
+  IMAGE_NAME: ${{ secrets.DOCKER_USERNAME }}/dsci-522-group-38
 
 jobs:
   # Job 1: build the image on two computers at the same time,
